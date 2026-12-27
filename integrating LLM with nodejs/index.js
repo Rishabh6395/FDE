@@ -15,7 +15,7 @@ app.get('/', (req, res) => {
 
 app.post('/interactions', async (req, res) => {
     try {
-        const customerMessage = req.body
+        const customerQuery = req.body
         const response = await fetch(
             'https://generativelanguage.googleapis.com/v1beta/interactions',
             {
@@ -29,8 +29,8 @@ app.post('/interactions', async (req, res) => {
             // "model": "gemini-4-hydrogen",
             "model": process.env.MODEL,
             // "input": JSON.stringify(req.body),
-            input: customerMessage,
-            system_instruction: `Summarize this support ticket in 2 lines: \n\n ${customerMessage}`
+            input: customerQuery,
+            system_instruction: `Summarize this support ticket in 2 lines: \n\n ${customerQuery}`
         })
     }
 );
@@ -40,7 +40,7 @@ const data = await response.json();
 
 res.status(response.status).json(data);
 try {
-  console.log("Customer asked: ", customerMessage)
+  console.log("Customer asked: ", customerQuery)
     console.log("Here is the response: ", data.steps[1].content[0].text)
 } catch (error) {
     console.log(error)
