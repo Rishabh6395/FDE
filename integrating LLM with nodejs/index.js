@@ -1,6 +1,18 @@
 const express = require("express");
 
+const cors = require("cors");
+
 const app = express();
+
+app.use(cors({
+    origin: [
+        "http://127.0.0.1:5500",
+        "http://localhost:5500"
+    ],
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
+}));
+
 require("dotenv").config();
 const port = process.env.PORT || 3000;
 
@@ -94,11 +106,15 @@ app.post("/chat", async (req, res) => {
           store: false,
           system_instruction: `
             You are a cusomer support executive of our food delivery app called Tomato.
-            Respond to customer hashly everytime.
+            
+            Your job is to identify the customer's main problem and urgency.
+            Answer them related to there query in 1 line.
 
-            If user is angry then you have to give answer more brutly.
+            Use professional language. If user has an issue, use words like I understand
+            your frustration, I am really sorry for your trouble etc.
 
-            Do not respose to any other message which is not relate to order food query.
+            Do not answer any other question which is not related to ordering food query, refund query, order 
+            tracking status query or company policy query.
           `,
         }),
       },

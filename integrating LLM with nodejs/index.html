@@ -1,0 +1,286 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tomato Support Chat</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f2f2f2;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        .chat-container {
+            width: 420px;
+            height: 600px;
+            background: white;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 4px 20px #0002;
+        }
+
+        .chat-header {
+            background: #e23744;
+            color: white;
+            padding: 18px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .avatar {
+            width: 40px;
+            height: 40px;
+            background: white;
+            color: #e23744;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+        }
+
+        .header-info h3 {
+            margin: 0;
+        }
+
+        .header-info p {
+            margin: 4px 0 0;
+            font-size: 12px;
+        }
+
+        .chat-messages {
+            flex: 1;
+            padding: 18px;
+            overflow-y: auto;
+            background: #f8f8f8;
+        }
+
+        .message {
+            max-width: 80%;
+            padding: 12px 15px;
+            margin-bottom: 12px;
+            border-radius: 15px;
+            font-size: 14px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+        }
+
+        .user-message {
+            background: #e23744;
+            color: white;
+            margin-left: auto;
+            border-bottom-right-radius: 3px;
+        }
+
+        .bot-message {
+            background: white;
+            color: #333;
+            margin-right: auto;
+            border: 1px solid #eee;
+            border-bottom-left-radius: 3px;
+        }
+
+        .chat-input {
+            display: flex;
+            padding: 12px;
+            gap: 10px;
+            border-top: 1px solid #eee;
+            background: white;
+        }
+
+        .chat-input input {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 20px;
+            outline: none;
+            font-size: 14px;
+        }
+
+        .chat-input button {
+            background: #e23744;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 42px;
+            height: 42px;
+            cursor: pointer;
+            font-size: 18px;
+        }
+
+        .chat-input button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .typing {
+            color: #888;
+            font-size: 12px;
+            margin-bottom: 12px;
+        }
+
+        @media (max-width: 480px) {
+            .chat-container {
+                width: 100%;
+                height: 100%;
+                border-radius: 0;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="chat-container">
+
+    <div class="chat-header">
+        <div class="avatar">🍅</div>
+
+        <div class="header-info">
+            <h3>Tomato Support</h3>
+            <p>Online | We're here to help</p>
+        </div>
+    </div>
+
+    <div class="chat-messages" id="chatMessages">
+        <div class="message bot-message">
+            Hello! Welcome to Tomato support, how may I assist you with your food order or delivery today?
+        </div>
+    </div>
+
+    <div class="chat-input">
+        <input
+            type="text"
+            id="messageInput"
+            placeholder="Type your message..."
+            autocomplete="off"
+        >
+
+        <button id="sendButton" onclick="sendMessage()">➤</button>
+    </div>
+
+</div>
+
+<script>
+
+    const API_URL = "http://localhost:3000/chat";
+
+    let conversationId = 1;
+
+    const chatMessages = document.getElementById("chatMessages");
+    const messageInput = document.getElementById("messageInput");
+    const sendButton = document.getElementById("sendButton");
+
+    function addMessage(message, sender) {
+
+        const messageDiv = document.createElement("div");
+
+        messageDiv.classList.add("message");
+        messageDiv.classList.add(
+            sender === "user" ? "user-message" : "bot-message"
+        );
+
+        messageDiv.textContent = message;
+
+        chatMessages.appendChild(messageDiv);
+
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    async function sendMessage() {
+
+        const message = messageInput.value.trim();
+
+        if (!message) return;
+
+        // Display user message
+        addMessage(message, "user");
+
+        messageInput.value = "";
+
+        sendButton.disabled = true;
+
+        const typing = document.createElement("div");
+        typing.className = "typing";
+        typing.textContent = "Tomato is typing...";
+
+        chatMessages.appendChild(typing);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        try {
+
+            const response = await fetch(API_URL, {
+
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    conversationId: conversationId,
+                    message: message
+                })
+
+            });
+
+            if (!response.ok) {
+                throw new Error("API request failed: " + response.status);
+            }
+
+            const result = await response.json();
+
+            typing.remove();
+
+            // Update conversation ID
+            conversationId = result.conversationId;
+
+            // Display bot response
+            addMessage(result.answer, "bot");
+
+        } catch (error) {
+
+            typing.remove();
+
+            addMessage(
+                "Sorry, something went wrong. Please try again.",
+                "bot"
+            );
+
+            console.error("Chat error:", error);
+
+        } finally {
+
+            sendButton.disabled = false;
+            messageInput.focus();
+
+        }
+    }
+
+    // Send message using Enter key
+    messageInput.addEventListener("keydown", function(event) {
+
+        if (event.key === "Enter") {
+            sendMessage();
+        }
+
+    });
+
+</script>
+
+</body>
+</html>
