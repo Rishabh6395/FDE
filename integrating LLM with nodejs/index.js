@@ -4,14 +4,13 @@ const cors = require("cors");
 
 const app = express();
 
-app.use(cors({
-    origin: [
-        "http://127.0.0.1:5500",
-        "http://localhost:5500"
-    ],
+app.use(
+  cors({
+    origin: ["http://127.0.0.1:5500", "http://localhost:5500"],
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"]
-}));
+    allowedHeaders: ["Content-Type", "Authorization"],
+  }),
+);
 
 require("dotenv").config();
 const port = process.env.PORT || 3000;
@@ -168,6 +167,183 @@ app.post("/chat", async (req, res) => {
     return res.status(500).json({
       error: error.message,
     });
+  }
+});
+
+app.post("/stream/chat", async (req, res) => {
+  try {
+    const { conversationId, message } = req.body;
+
+    if (!conversationId || !message) {
+      return res.status(400).json({
+        error: "conversationId and message are required",
+      });
+    }
+
+    // Get existing conversation history
+    const history = conversations.get(conversationId) || [];
+
+    // Add user message
+    history.push({
+      type: "user_input",
+      content: [
+        {
+          type: "text",
+          text: message,
+        },
+      ],
+    });
+
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/interactions",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": process.env.API_KEY,
+        },
+        body: JSON.stringify({
+          model: process.env.MODEL,
+
+          // Send complete conversation history
+          input: history,
+
+          store: false,
+          stream: true
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      const errorData = await response.text();
+
+      return res.status(response.status).json({
+        error: errorData,
+      });
+    }
+
+    // Configure SSE response
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache, no-transform");
+    res.setHeader("Connection", "keep-alive");
+    res.flushHeaders();
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+
+    let buffer = "";
+    let answer = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+
+      // SSE events are separated by blank lines
+      const events = buffer.split("\n\n");
+
+      buffer = events.pop() || "";
+
+      for (const event of events) {
+        const data = event
+          .split(/\r?\n/)
+          .filter((line) => line.startsWith("data:"))
+          .map((line) => line.slice(5).trim())
+          .join("\n");
+
+        if (!data) continue;
+
+        // Handle stream termination
+        if (data === "[DONE]") {
+          console.log("Gemini stream completed");
+          continue;
+        }
+
+        let eventData;
+
+        try {
+          eventData = JSON.parse(data);
+        } catch (error) {
+          console.error("Invalid SSE event:", data);
+          continue;
+        }
+
+        if (
+          eventData.event_type === "step.delta" &&
+          eventData.delta?.type === "text"
+        ) {
+          const text = eventData.delta.text;
+
+          answer += text;
+
+          res.write(
+            `data: ${JSON.stringify({
+              type: "text",
+              text,
+            })}\n\n`,
+          );
+        }
+      }
+    }
+
+    // Flush any remaining decoder bytes
+    buffer += decoder.decode();
+
+    // Save completed model response
+    history.push({
+      type: "model_output",
+      content: [
+        {
+          type: "text",
+          text: answer,
+        },
+      ],
+    });
+
+    conversations.set(conversationId, history);
+
+    // Notify frontend that generation is complete
+    res.write(
+      `data: ${JSON.stringify({
+        type: "done",
+        conversationId,
+      })}\n\n`,
+    );
+
+    res.end();
+
+    // Debug conversation history
+    history.forEach((step, index) => {
+      const text = step.content
+        ?.filter((item) => item.type === "text")
+        .map((item) => item.text)
+        .join("\n");
+
+      if (step.type === "user_input") {
+        console.log(`Chat ${index + 1} User: "${text}"`);
+      } else if (step.type === "model_output") {
+        console.log(`Chat ${index + 1} Bot: "${text}"`);
+      }
+    });
+  } catch (error) {
+    console.error(error);
+
+    if (!res.headersSent) {
+      return res.status(500).json({
+        error: error.message,
+      });
+    }
+
+    res.write(
+      `data: ${JSON.stringify({
+        type: "error",
+        error: error.message,
+      })}\n\n`,
+    );
+
+    res.end();
   }
 });
 
