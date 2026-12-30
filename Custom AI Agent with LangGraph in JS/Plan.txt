@@ -1,0 +1,7 @@
+
+
+Features:
+    1. A user can have chat with the Agent.
+    2. Agent can browse the internet.
+    3. Agent can remember the full Conversation.
+
